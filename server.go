@@ -1023,10 +1023,16 @@ func (s *server) processAppendEntriesResponse(resp *AppendEntriesResponse) {
 	committedIndex := s.log.commitIndex
 
 	if commitIndex > committedIndex {
-		// leader needs to do a fsync before committing log entries
-		s.log.sync()
-		s.log.setCommitIndex(commitIndex)
-		s.debugln("commit index ", commitIndex)
+		// Raft Section 5.4.2 (Figure 8): only commit an entry if it is
+		// from the leader's current term.  Previous-term entries become
+		// committed indirectly once a current-term entry is committed.
+		entry := s.log.getEntry(commitIndex)
+		if entry != nil && entry.Term() == s.currentTerm {
+			// leader needs to do a fsync before committing log entries
+			s.log.sync()
+			s.log.setCommitIndex(commitIndex)
+			s.debugln("commit index ", commitIndex)
+		}
 	}
 }
 
